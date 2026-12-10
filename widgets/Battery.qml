@@ -30,7 +30,7 @@ RowLayout {
         }
 
         text: `${changeRate}${Math.round(battery.percentage * 100)}%`
-        color: !charging && battery.percentage < 0.15 ? Theme.urgent : Theme.foreground
+        color: Theme.foreground
     }
 
     PopupWindow {
@@ -42,6 +42,8 @@ RowLayout {
         anchor.margins.right: -22
         implicitWidth: Math.round(tooltipText.implicitWidth + 50)
         implicitHeight: 40
+
+        color: "transparent"
 
         visible: (
             battery.state !== UPowerDeviceState.FullyCharged

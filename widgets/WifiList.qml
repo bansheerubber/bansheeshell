@@ -119,7 +119,7 @@ ListView {
         required property WifiNetwork modelData
 
         textIcon: {
-            if (!modelData || Theme.controlPanelFontFamily != "Ttyp0 OTB" || modelData.connected) {
+            if (!modelData || Theme.controlPanelFontFamily != "Ttyp0 OTB" || modelData.connected || modelData.stateChanging) {
                 return "";
             }
 
@@ -133,7 +133,7 @@ ListView {
         }
 
         iconUrl: {
-            if (Theme.controlPanelFontFamily == "Ttyp0 OTB" || !modelData || modelData.connected) {
+            if (Theme.controlPanelFontFamily == "Ttyp0 OTB" || !modelData || modelData.connected || modelData.stateChanging) {
                 return "";
             }
 
