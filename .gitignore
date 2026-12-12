@@ -1,2 +1,5 @@
 Client.qml
 weather-token
+google-token
+google-client-id
+google-client-secret

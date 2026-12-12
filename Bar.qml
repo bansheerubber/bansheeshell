@@ -40,7 +40,14 @@ PanelWindow {
     }
 
     Clock {
+        id: clock
         anchors.centerIn: parent
+    }
+
+    Calendar {
+        id: calendar
+        anchor.window: bar
+        anchor.item: clockClick
     }
 
     ControlCenter {
@@ -76,7 +83,27 @@ PanelWindow {
 
     MouseArea {
         anchors.fill: parent
-        onClicked: controlCenter.visible = false
+        onClicked: {
+            controlCenter.visible = false;
+            calendar.visible = false;
+        }
+    }
+
+    MouseArea {
+        id: clockClick
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.left: clock.left
+        anchors.right: clock.right
+        anchors.leftMargin: -10
+        anchors.rightMargin: -10
+        // The calendar needs Google Calendar set up.
+        enabled: CalendarFetcher.available
+        onClicked: {
+            controlCenter.visible = false;
+            calendar.toggle();
+        }
+        cursorShape: Qt.PointingHandCursor
     }
 
     MouseArea {
@@ -86,7 +113,10 @@ PanelWindow {
         anchors.left: rightSide.left
         anchors.right: rightSide.right
         anchors.leftMargin: -10
-        onClicked: controlCenter.toggle()
+        onClicked: {
+            calendar.visible = false;
+            controlCenter.toggle();
+        }
         cursorShape: Qt.PointingHandCursor
     }
 }

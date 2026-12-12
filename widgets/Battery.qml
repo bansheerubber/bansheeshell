@@ -70,11 +70,12 @@ RowLayout {
                         1,
                     );
 
-                    const pluralMinutes = minutes != 1 ? "minutes" : "minute";
+                    const pluralHours = hours === 1 ? "hour" : "hours";
+                    const pluralMinutes = minutes === 1 ? "minute" : "minutes";
 
                     if (charging) {
                         if (hours !== 0) {
-                            return `${hours} hours and ${minutes} ${pluralMinutes} until charged`;
+                            return `${hours} ${pluralHours} and ${minutes} ${pluralMinutes} until charged`;
                         } else {
                             return `${minutes} ${pluralMinutes} until charged`;
                         }
@@ -82,7 +83,7 @@ RowLayout {
                         const changeRate = `-${battery.changeRate.toFixed(1)}W`
 
                         if (hours !== 0) {
-                            return `${hours} hours and ${minutes} ${pluralMinutes} until empty (${changeRate})`;
+                            return `${hours} ${pluralHours} and ${minutes} ${pluralMinutes} until empty (${changeRate})`;
                         } else {
                             return `${minutes} ${pluralMinutes} until empty (${changeRate})`;
                         }
