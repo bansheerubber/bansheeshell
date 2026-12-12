@@ -44,7 +44,7 @@ ListView {
                     return -1;
                 } else if (!a.known && b.known) {
                     return 1;
-                } else if (a.security == WifiSecurityType.Open && !b.security != WifiSecurityType.Open) {
+                } else if (a.security == WifiSecurityType.Open && b.security != WifiSecurityType.Open) {
                     return -1;
                 } else if (a.security != WifiSecurityType.Open && b.security == WifiSecurityType.Open) {
                     return 1;
