@@ -47,7 +47,23 @@ PanelWindow {
     Calendar {
         id: calendar
         anchor.window: bar
-        anchor.item: clockClick
+        // The whole bar, so the calendar hangs centred on the screen rather
+        // than on the date.
+        anchor.rect.x: 0
+        anchor.rect.y: 0
+        anchor.rect.width: bar.width
+        anchor.rect.height: bar.height
+    }
+
+    WorldClock {
+        id: worldClock
+        anchor.window: bar
+        // The whole bar, so the map hangs centred on the screen rather than
+        // on the time.
+        anchor.rect.x: 0
+        anchor.rect.y: 0
+        anchor.rect.width: bar.width
+        anchor.rect.height: bar.height
     }
 
     ControlCenter {
@@ -86,21 +102,24 @@ PanelWindow {
         onClicked: {
             controlCenter.visible = false;
             calendar.visible = false;
+            worldClock.visible = false;
         }
     }
 
+    // The clock's date opens the calendar, and its time the world clock. Each
+    // click area takes its half of the space between them. Placed by x and
+    // width, as anchors can't reach inside the clock.
     MouseArea {
         id: clockClick
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.left: clock.left
-        anchors.right: clock.right
-        anchors.leftMargin: -10
-        anchors.rightMargin: -10
+        x: clock.x + clock.dateItem.x - 10
+        width: clock.dateItem.width + 10 + clock.spacing / 2
         // The calendar needs Google Calendar set up.
         enabled: CalendarFetcher.available
         onClicked: {
             controlCenter.visible = false;
+            worldClock.visible = false;
             calendar.toggle();
         }
         cursorShape: Qt.PointingHandCursor
@@ -115,7 +134,22 @@ PanelWindow {
         anchors.leftMargin: -10
         onClicked: {
             calendar.visible = false;
+            worldClock.visible = false;
             controlCenter.toggle();
+        }
+        cursorShape: Qt.PointingHandCursor
+    }
+
+    MouseArea {
+        id: worldClockClick
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        x: clock.x + clock.timeItem.x - clock.spacing / 2
+        width: clock.timeItem.width + clock.spacing / 2 + 10
+        onClicked: {
+            calendar.visible = false;
+            controlCenter.visible = false;
+            worldClock.toggle();
         }
         cursorShape: Qt.PointingHandCursor
     }
