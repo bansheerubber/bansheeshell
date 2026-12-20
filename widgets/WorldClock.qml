@@ -64,11 +64,14 @@ PopupWindow {
     readonly property string shownZone: selectedZone || hoveredZone || localZone
     readonly property var shownOffset: offsets[shownZone] || null
 
-    readonly property real mapWidth: 900 * Theme.controlPanelScale
+    readonly property real popupWidth: 900 * Theme.controlPanelScale
+    // Space either side of the map, inside its frame.
+    readonly property real sidePadding: 30
+    readonly property real mapWidth: popupWidth - 2 * sidePadding
     readonly property real mapScale: mapWidth / mapSize.width
 
-    // Exactly as wide as the map, which runs to the popup's sides and bottom.
-    implicitWidth: root.mapWidth
+    // The map's frame runs to the popup's sides and bottom.
+    implicitWidth: root.popupWidth
     implicitHeight: content.implicitHeight
 
     visible: false
@@ -218,13 +221,15 @@ PopupWindow {
         offsetProcess.running = true;
     }
 
-    // The zone at a point on the map, in the map item's pixels, or "".
+    // The zone at a point on the map, in the map item's pixels, or "". Where
+    // zones overlap, the one drawn last, on top, wins, as small islands are
+    // drawn over the ocean around them.
     function zoneAt(x, y) {
         const svgX = x / mapScale;
         const svgY = y / mapScale;
-        for (const zone of zones) {
-            if (zoneContains(zone, svgX, svgY)) {
-                return zone.tzid;
+        for (let i = zones.length - 1; i >= 0; i--) {
+            if (zoneContains(zones[i], svgX, svgY)) {
+                return zones[i].tzid;
             }
         }
         return "";
@@ -293,14 +298,15 @@ PopupWindow {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            spacing: 6 * Theme.controlPanelScale
+            spacing: 10 * Theme.controlPanelScale
 
             // The shown zone's name and time, with its date and offset below.
             GridLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 16 * Theme.controlPanelScale
                 Layout.rightMargin: 16 * Theme.controlPanelScale
-                Layout.topMargin: 12 * Theme.controlPanelScale
+                // The same as the space between the text and the map below it.
+                Layout.topMargin: 10 * Theme.controlPanelScale
                 columns: 2
                 rowSpacing: 0
 
@@ -355,92 +361,99 @@ PopupWindow {
             Item {
                 id: map
 
-                implicitWidth: root.mapWidth
+                implicitWidth: root.popupWidth
                 implicitHeight: root.mapSize.height * root.mapScale
                 clip: true
 
-                // Every zone, unhighlighted. Each new window changes the
-                // device pixel ratio, which redraws the SVG off the GUI thread
-                // (about 250ms); the last drawing stays on show meanwhile.
-                Image {
-                    anchors.fill: parent
-                    source: root.baseMapSource
-                    sourceSize: Qt.size(root.mapWidth, root.mapSize.height * root.mapScale)
-                    asynchronous: true
-                    retainWhileLoading: true
-                    smooth: true
-                }
-
+                // The map itself, inset from the frame's sides.
                 Item {
-                    width: root.mapSize.width
-                    height: root.mapSize.height
-                    transform: Scale {
-                        xScale: root.mapScale
-                        yScale: root.mapScale
+                    x: root.sidePadding
+                    width: root.mapWidth
+                    height: parent.height
+
+                    // Every zone, unhighlighted. Each new window changes the
+                    // device pixel ratio, which redraws the SVG off the GUI thread
+                    // (about 250ms); the last drawing stays on show meanwhile.
+                    Image {
+                        anchors.fill: parent
+                        source: root.baseMapSource
+                        sourceSize: Qt.size(root.mapWidth, root.mapSize.height * root.mapScale)
+                        asynchronous: true
+                        retainWhileLoading: true
+                        smooth: true
                     }
 
-                    // A Shape over each highlighted zone. The rest have none,
-                    // and the Shapes work out their geometry off the GUI thread.
-                    Repeater {
-                        model: root.zones
+                    Item {
+                        width: root.mapSize.width
+                        height: root.mapSize.height
+                        transform: Scale {
+                            xScale: root.mapScale
+                            yScale: root.mapScale
+                        }
 
-                        Loader {
-                            id: zoneLoader
+                        // A Shape over each highlighted zone. The rest have none,
+                        // and the Shapes work out their geometry off the GUI thread.
+                        Repeater {
+                            model: root.zones
 
-                            required property var modelData
+                            Loader {
+                                id: zoneLoader
 
-                            readonly property bool isOcean: modelData.tzid.startsWith("Etc/")
-                            readonly property bool isShown: modelData.tzid === root.shownZone
-                            // Under the mouse while another zone is pinned.
-                            readonly property bool isHovered: !isShown && modelData.tzid === root.hoveredZone
-                            readonly property bool sharesTime: !isShown
-                                && root.shownOffset !== null
-                                && (root.offsets[modelData.tzid] || {}).offset === root.shownOffset.offset
+                                required property var modelData
 
-                            active: isShown || isHovered || sharesTime
-                            // Drawn over the other zones, so its whole outline shows.
-                            z: isShown ? 2 : isHovered ? 1 : 0
+                                readonly property bool isOcean: modelData.tzid.startsWith("Etc/")
+                                readonly property bool isShown: modelData.tzid === root.shownZone
+                                // Under the mouse while another zone is pinned.
+                                readonly property bool isHovered: !isShown && modelData.tzid === root.hoveredZone
+                                readonly property bool sharesTime: !isShown
+                                    && root.shownOffset !== null
+                                    && (root.offsets[modelData.tzid] || {}).offset === root.shownOffset.offset
 
-                            sourceComponent: Shape {
-                                asynchronous: true
-                                preferredRendererType: Shape.CurveRenderer
+                                active: isShown || isHovered || sharesTime
+                                // Drawn over the other zones, so its whole outline shows.
+                                z: isShown ? 2 : isHovered ? 1 : 0
 
-                                ShapePath {
-                                    fillRule: ShapePath.OddEvenFill
-                                    fillColor: zoneLoader.isShown ? "#8A6597"
-                                             : zoneLoader.isHovered ? "#6B4D78"
-                                             : zoneLoader.sharesTime ? "#583C63"
-                                             : zoneLoader.isOcean ? Theme.background
-                                             : Theme.activeBackground
-                                    strokeColor: zoneLoader.isShown ? Theme.foreground
-                                               : zoneLoader.isHovered ? Theme.muted
-                                               : zoneLoader.isOcean ? Theme.border
-                                               : Theme.background
-                                    // One pixel, whatever the map's scale.
-                                    strokeWidth: 1 / root.mapScale
-                                    joinStyle: ShapePath.RoundJoin
+                                sourceComponent: Shape {
+                                    asynchronous: true
+                                    preferredRendererType: Shape.CurveRenderer
 
-                                    PathSvg {
-                                        path: zoneLoader.modelData.path
+                                    ShapePath {
+                                        fillRule: ShapePath.OddEvenFill
+                                        fillColor: zoneLoader.isShown ? "#8A6597"
+                                                 : zoneLoader.isHovered ? "#6B4D78"
+                                                 : zoneLoader.sharesTime ? "#583C63"
+                                                 : zoneLoader.isOcean ? Theme.background
+                                                 : Theme.activeBackground
+                                        strokeColor: zoneLoader.isShown ? Theme.foreground
+                                                   : zoneLoader.isHovered ? Theme.muted
+                                                   : zoneLoader.isOcean ? Theme.border
+                                                   : Theme.background
+                                        // One pixel, whatever the map's scale.
+                                        strokeWidth: 1 / root.mapScale
+                                        joinStyle: ShapePath.RoundJoin
+
+                                        PathSvg {
+                                            path: zoneLoader.modelData.path
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                MouseArea {
-                    id: mapMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onPositionChanged: mouse => root.hoveredZone = root.zoneAt(mouse.x, mouse.y)
-                    onExited: root.hoveredZone = ""
-                    // Pins the clicked zone, or unpins it if it was pinned.
-                    onClicked: mouse => {
-                        const zone = root.zoneAt(mouse.x, mouse.y);
-                        root.selectedZone = zone === root.selectedZone ? "" : zone;
+                    MouseArea {
+                        id: mapMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onPositionChanged: mouse => root.hoveredZone = root.zoneAt(mouse.x, mouse.y)
+                        onExited: root.hoveredZone = ""
+                        // Pins the clicked zone, or unpins it if it was pinned.
+                        onClicked: mouse => {
+                            const zone = root.zoneAt(mouse.x, mouse.y);
+                            root.selectedZone = zone === root.selectedZone ? "" : zone;
+                        }
+                        cursorShape: Qt.PointingHandCursor
                     }
-                    cursorShape: Qt.PointingHandCursor
                 }
 
                 // A frame over the map's edges.
