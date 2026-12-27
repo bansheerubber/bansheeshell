@@ -42,12 +42,13 @@ PopupWindow {
         if (mapText === "") {
             return "";
         }
-        // One pixel, whatever the map's scale.
+        // Borders are 1.5 pixels, whatever the map's scale.
         const coloured = mapText
             .replace(/<svg\b/, `<svg stroke-width="${1 / mapScale}" stroke-linejoin="round"`)
             .replace(/<path data-tzid="([^"]+)"/g, (match, tzid) => tzid.startsWith("Etc/")
                 ? `<path fill="${Theme.background}" stroke="${Theme.border}" data-tzid="${tzid}"`
-                : `<path fill="${Theme.activeBackground}" stroke="${Theme.background}" data-tzid="${tzid}"`);
+                : `<path fill="${Theme.tzMapCountry}" stroke="${Theme.background}" data-tzid="${tzid}"`);
+
         return `data:image/svg+xml;utf8,${encodeURIComponent(coloured)}`;
     }
 
@@ -87,30 +88,14 @@ PopupWindow {
         visible = !visible;
     }
 
-    // "Pacific/Auckland" as "Auckland", "America/Argentina/Buenos_Aires" as
-    // "Buenos Aires", and the ocean zones ("Etc/GMT+5") as "Open ocean".
-    function placeName(tzid) {
-        if (tzid.startsWith("Etc/")) {
-            return "Open ocean";
-        }
-        const parts = tzid.split("/");
-        return parts[parts.length - 1].replace(/_/g, " ");
-    }
-
-    // The region a zone is in, such as "Pacific" or "America / Argentina".
-    // Ocean zones have none.
-    function regionName(tzid) {
-        if (tzid.startsWith("Etc/")) {
-            return "";
-        }
-        return tzid.split("/").slice(0, -1).join(" / ").replace(/_/g, " ");
+    function niceZoneName(tzid) {
+        return tzid.replace(/_/g, " ");
     }
 
     function pad(number) {
         return number < 10 ? `0${number}` : `${number}`;
     }
 
-    // An offset in minutes as "UTC+05:30".
     function offsetText(minutes) {
         const sign = minutes < 0 ? "−" : "+";
         const absolute = Math.abs(minutes);
@@ -124,7 +109,6 @@ PopupWindow {
         const absolute = Math.abs(difference);
         const hours = Math.floor(absolute / 60);
         const rest = absolute % 60;
-        // Hours are always given, so no difference reads "0h ahead".
         const amount = rest ? `${hours}h ${rest}m` : `${hours}h`;
         return `${amount} ${difference >= 0 ? "ahead" : "behind"}`;
     }
@@ -221,9 +205,9 @@ PopupWindow {
         offsetProcess.running = true;
     }
 
-    // The zone at a point on the map, in the map item's pixels, or "". Where
-    // zones overlap, the one drawn last, on top, wins, as small islands are
-    // drawn over the ocean around them.
+    // The zone at a point on the map, in the map item's pixels, or "". A few
+    // disputed areas are in two zones; there the one drawn last, on top,
+    // wins, so the zone hovered is the one on show.
     function zoneAt(x, y) {
         const svgX = x / mapScale;
         const svgY = y / mapScale;
@@ -312,7 +296,7 @@ PopupWindow {
 
                 BarText {
                     Layout.fillWidth: true
-                    text: root.shownZone === "" ? "Loading…" : root.placeName(root.shownZone)
+                    text: root.shownZone ? root.niceZoneName(root.shownZone) : ""
                     color: Theme.foreground
                     elide: Text.ElideRight
                     font.family: Theme.controlPanelFontFamily
@@ -331,10 +315,9 @@ PopupWindow {
                     Layout.fillWidth: true
                     text: {
                         if (!root.shownOffset) {
-                            return root.regionName(root.shownZone);
+                            return "";
                         }
                         return [
-                            root.regionName(root.shownZone),
                             root.offsetText(root.shownOffset.offset),
                             root.shownOffset.abbreviation,
                         ].filter(part => part).join(" - ");
@@ -402,16 +385,15 @@ PopupWindow {
                                 required property var modelData
 
                                 readonly property bool isOcean: modelData.tzid.startsWith("Etc/")
-                                readonly property bool isShown: modelData.tzid === root.shownZone
+                                readonly property bool isSelected: modelData.tzid === root.selectedZone
                                 // Under the mouse while another zone is pinned.
-                                readonly property bool isHovered: !isShown && modelData.tzid === root.hoveredZone
-                                readonly property bool sharesTime: !isShown
+                                readonly property bool isHovered: modelData.tzid === root.hoveredZone
+                                readonly property bool sharesTime: !isSelected
                                     && root.shownOffset !== null
                                     && (root.offsets[modelData.tzid] || {}).offset === root.shownOffset.offset
 
-                                active: isShown || isHovered || sharesTime
-                                // Drawn over the other zones, so its whole outline shows.
-                                z: isShown ? 2 : isHovered ? 1 : 0
+                                active: isSelected || isHovered || sharesTime
+                                z: isSelected ? 2 : isHovered ? 1 : 0
 
                                 sourceComponent: Shape {
                                     asynchronous: true
@@ -419,16 +401,18 @@ PopupWindow {
 
                                     ShapePath {
                                         fillRule: ShapePath.OddEvenFill
-                                        fillColor: zoneLoader.isShown ? "#8A6597"
-                                                 : zoneLoader.isHovered ? "#6B4D78"
-                                                 : zoneLoader.sharesTime ? "#583C63"
+
+                                        fillColor: zoneLoader.isSelected ? Theme.tzMapHighlighted
+                                                 : zoneLoader.isHovered ? Theme.tzMapHovered
+                                                 : zoneLoader.sharesTime ? Theme.tzMapShared
                                                  : zoneLoader.isOcean ? Theme.background
                                                  : Theme.activeBackground
-                                        strokeColor: zoneLoader.isShown ? Theme.foreground
-                                                   : zoneLoader.isHovered ? Theme.muted
+
+                                        strokeColor: zoneLoader.isSelected ? Theme.tzMapBoldStroke
+                                                   : zoneLoader.isHovered ? Theme.tzMapHoverStroke
                                                    : zoneLoader.isOcean ? Theme.border
                                                    : Theme.background
-                                        // One pixel, whatever the map's scale.
+
                                         strokeWidth: 1 / root.mapScale
                                         joinStyle: ShapePath.RoundJoin
 
@@ -461,7 +445,16 @@ PopupWindow {
                     anchors.fill: parent
                     color: "transparent"
                     border.color: Theme.border
-                    border.width: 1
+                    border.width: 2
+                }
+
+                // The frame's top edge, the line under the text, drawn thicker.
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 2
+                    color: Theme.border
                 }
             }
         }

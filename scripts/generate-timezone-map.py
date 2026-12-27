@@ -16,25 +16,36 @@ ocean zones, which are bands 15 degrees wide, are remade as their bands less the
 same land, so they meet the land zones at the coast; left as they were, they
 stop 12 miles out, and their edges trace the old coastlines.
 
+Some zones in that release overlap, where two times are in use. Asia/Urumqi,
+Xinjiang's unofficial local time, lies over the whole of Xinjiang, which is also
+in Asia/Shanghai, China's one official time; it is left out, so Xinjiang is
+part of China with no border through it. The rest are small disputed areas
+(Abyei, Abkhazia, South Ossetia, the West Bank), left as they are; the widget
+takes the zone drawn on top there.
+
 Everything is simplified before it is cut, so the land zones and the ocean
 zones are cut with the very same coastline. Simplifying afterwards simplifies
 each side of a coast differently, and the two cross over each other in
 thousands of places.
 
-Cut back to the coast, many island zones (the Maldives, Kiribati, Bermuda, ...)
-are far smaller than a pixel, so they couldn't be seen or hovered. Zones that
-come out missing or smaller than --min-area are taken instead from an uncut
-copy given with --small-zones, where their 12 miles of sea make them small dots.
-They are drawn over the ocean zones.
+The map is drawn about 1300 pixels wide, so a pixel is about 30km at the
+equator. Lines are simplified to 12km steps, under half a pixel, and islands
+under 1000 square kilometres, about a pixel, are dropped, along with the zones
+that are only such islands (the Maldives, Kiribati, Bermuda, ...): they were
+too small to see or hover. Every point costs time when a zone is highlighted;
+at 3km steps, with every island, the map had five times as many points, and the
+slowest zone took ten times as long to highlight.
 
     npx mapshaper -i ne_10m_land.geojson ne_10m_minor_islands.geojson \\
         combine-files -merge-layers force \\
         -clip bbox=-180,-60,180,85 \\
-        -simplify interval=3km keep-shapes \\
+        -filter-islands min-area=1000km2 \\
+        -simplify interval=12km \\
         -o land.json format=geojson
     npx mapshaper combined-with-oceans.json \\
+        -filter 'tzid !== "Asia/Urumqi"' \\
         -clip bbox=-180,-60,180,85 \\
-        -simplify interval=3km keep-shapes \\
+        -simplify interval=12km \\
         -o zones.json format=geojson
     npx mapshaper zones.json \\
         -filter '!tzid.startsWith("Etc/")' -clip land.json \\
@@ -46,12 +57,8 @@ They are drawn over the ocean zones.
         combine-files -merge-layers force \\
         -proj natearth densify \\
         -o projected.json format=geojson precision=0.1
-    npx mapshaper zones.json \\
-        -proj natearth densify \\
-        -o projected-uncut.json format=geojson precision=0.1
 
-    python scripts/generate-timezone-map.py --projected \\
-        --small-zones projected-uncut.json projected.json > maps/timezones.svg
+    python scripts/generate-timezone-map.py --projected projected.json > maps/timezones.svg
 
 Any of mapshaper's projections works the same way (`-proj robinson`,
 `-proj eqearth`, ...). `densify` adds points along long edges before projecting,
@@ -64,7 +71,7 @@ Without `--projected`, the coordinates are taken as longitude and latitude, and
 the map is equirectangular, from 85°N to 60°S (leave out `-proj` above).
 
 Either way the map is 36000 SVG units wide. Coordinates are whole numbers, so
-the width sets their precision; at 3600 units wide, small islands were only a
+the width sets their precision; at 3600 units wide, small features were only a
 few units across, and Qt's curve renderer, which draws the highlighted zones,
 misjudged their fill and left black streaks beside them.
 
@@ -117,12 +124,6 @@ def remove_straight_points(points):
     return points
 
 
-def ring_area(points):
-    """The signed area a ring encloses, in SVG units."""
-    return sum(points[i - 1][0] * points[i][1] - points[i][0] * points[i - 1][1]
-               for i in range(len(points))) / 2
-
-
 def zone_rings(geometry, project):
     """A zone's rings in SVG units, ready to write; rings that come to nothing
     are left out."""
@@ -154,19 +155,10 @@ def main():
     parser.add_argument("input", help="GeoJSON time zones, with a tzid property on each feature")
     parser.add_argument("--projected", action="store_true",
                         help="the coordinates are already projected, rather than longitude and latitude")
-    parser.add_argument("--small-zones", metavar="FILE",
-                        help="GeoJSON time zones, in the same coordinates, to take zones from when "
-                             "they are missing from the input or smaller than --min-area there")
-    parser.add_argument("--min-area", type=float, default=7000,
-                        help="the smallest area a zone may have before it is taken from --small-zones, "
-                             "in SVG units (default 7000: about 3 by 3 pixels on a 1300 pixel wide map)")
     arguments = parser.parse_args()
 
-    def read(path):
-        with open(path) as file:
-            return [feature for feature in json.load(file)["features"] if feature.get("geometry")]
-
-    features = read(arguments.input)
+    with open(arguments.input) as file:
+        features = [feature for feature in json.load(file)["features"] if feature.get("geometry")]
 
     if arguments.projected:
         xs = [c[0] for f in features for ring in rings_of(f["geometry"]) for c in ring]
@@ -190,20 +182,9 @@ def main():
     for feature in features:
         zones.setdefault(feature["properties"]["tzid"], []).extend(zone_rings(feature["geometry"], project))
 
-    if arguments.small_zones:
-        small = {}
-        for feature in read(arguments.small_zones):
-            small.setdefault(feature["properties"]["tzid"], []).extend(zone_rings(feature["geometry"], project))
-        for tzid, rings in small.items():
-            area = abs(sum(ring_area(ring) for ring in zones.get(tzid, [])))
-            if area < arguments.min_area and rings:
-                zones[tzid] = rings
-
     print(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" '
           f'width="{WIDTH}" height="{height}" fill-rule="evenodd">')
-    # The ocean zones first, so that the small islands from --small-zones,
-    # which overlap them, are drawn on top.
-    for tzid in sorted(zones, key=lambda tzid: (not tzid.startswith("Etc/"), tzid)):
+    for tzid in sorted(zones):
         if zones[tzid]:
             print(f'<path data-tzid="{tzid}" d="{path_data(zones[tzid])}"/>')
     print("</svg>")

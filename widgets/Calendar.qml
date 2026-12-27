@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import ".."
 
 // A month calendar that hangs centred below whichever bar item it is anchored
@@ -32,6 +33,9 @@ PopupWindow {
     property string selectedDay: ""
 
     readonly property real cellSize: 30 * Theme.controlPanelScale
+    // The height of the navigation bars at the top of both views, and so of
+    // their arrows.
+    readonly property real navigationHeight: 24 * Theme.controlPanelScale
 
     implicitWidth: content.implicitWidth + 16 * Theme.controlPanelScale
     implicitHeight: content.implicitHeight + 16 * Theme.controlPanelScale
@@ -87,6 +91,11 @@ PopupWindow {
     anchor.gravity: Edges.Bottom
     anchor.margins.bottom: -3
 
+    Process {
+        id: focusChrome
+        command: ["/home/me/.local/scripts/focus-chrome.sh"]
+    }
+
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
@@ -126,24 +135,46 @@ PopupWindow {
                 }
 
                 // The title stays centred; the spinner hangs off its right
-                // side while events are loading.
+                // side while events are loading. Clicking the title opens
+                // Google Calendar in the browser, like the weather does.
                 Item {
                     Layout.fillWidth: true
-                    implicitHeight: title.implicitHeight
+                    implicitHeight: root.navigationHeight
 
-                    BarText {
-                        id: title
+                    Rectangle {
+                        id: titleButton
                         anchors.centerIn: parent
-                        text: Qt.formatDate(new Date(root.shownYear, root.shownMonth, 1), "MMMM yyyy")
-                        color: Theme.foregroundBold
-                        font.family: Theme.controlPanelFontFamily
-                        font.pixelSize: Theme.controlPanelFontSize
+                        width: title.implicitWidth + 12 * Theme.controlPanelScale
+                        height: root.navigationHeight
+                        color: "transparent"
+
+                        BarText {
+                            id: title
+                            anchors.centerIn: parent
+                            text: Qt.formatDate(new Date(root.shownYear, root.shownMonth, 1), "MMMM yyyy")
+                            color: Theme.foreground
+                            font.family: Theme.controlPanelFontFamily
+                            font.pixelSize: Theme.controlPanelFontSize
+                        }
+
+                        MouseArea {
+                            id: titleMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                Qt.openUrlExternally("https://calendar.google.com/calendar/b/1/r");
+                                focusChrome.running = true;
+                                // Get out of the way of the browser.
+                                root.visible = false;
+                            }
+                        }
                     }
 
                     CalendarSpinner {
-                        anchors.left: title.right
+                        anchors.left: titleButton.right
                         anchors.leftMargin: 6 * Theme.controlPanelScale
-                        anchors.verticalCenter: title.verticalCenter
+                        anchors.verticalCenter: titleButton.verticalCenter
                         visible: CalendarFetcher.fetching
                     }
                 }
@@ -152,6 +183,11 @@ PopupWindow {
                     icon: "../icons/pan-end.svg"
                     onClicked: root.stepMonth(1)
                 }
+            }
+
+            CalendarDivider {
+                visible: root.selectedDay === ""
+                Layout.fillWidth: true
             }
 
             Grid {
@@ -268,15 +304,20 @@ PopupWindow {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     text: root.selectedDay === "" ? "" : Qt.formatDate(root.dayDate(root.selectedDay), "ddd, MMMM d")
-                    color: Theme.foregroundBold
+                    color: Theme.foreground
                     font.family: Theme.controlPanelFontFamily
                     font.pixelSize: Theme.controlPanelFontSize
                 }
 
                 // Balances the arrow, so the title stays centred.
                 Item {
-                    implicitWidth: root.cellSize
+                    implicitWidth: root.navigationHeight
                 }
+            }
+
+            CalendarDivider {
+                visible: root.selectedDay !== ""
+                Layout.fillWidth: true
             }
 
             // The selected day's events, each with its time under its title.
@@ -286,7 +327,11 @@ PopupWindow {
                 spacing: 8 * Theme.controlPanelScale
                 // The title sits centred in the arrow's height, leaving space
                 // above it; the same space below the last event balances it.
-                bottomPadding: (root.cellSize - dayTitle.implicitHeight) / 2
+                bottomPadding: (root.navigationHeight - dayTitle.implicitHeight) / 2
+                // Below the last event is that padding plus the popup's
+                // margin; above the first is the layout's spacing after the
+                // divider. Make up the difference so the two gaps match.
+                topPadding: bottomPadding + 8 * Theme.controlPanelScale - content.spacing
 
                 Repeater {
                     model: root.dayEvents[root.selectedDay] || []
@@ -320,11 +365,26 @@ PopupWindow {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     text: "No events"
-                    color: Theme.muted
+                    color: Theme.foreground
                     font.family: Theme.controlPanelFontFamily
                     font.pixelSize: Theme.controlPanelFontSize * 0.8
                 }
             }
+        }
+    }
+
+    // Divides a view's navigation from what is below it, in the border's
+    // colour, across the whole popup. The layout only places a line-high gap;
+    // the line itself reaches out past the content's margins to the popup's
+    // edges.
+    component CalendarDivider: Item {
+        implicitHeight: 1.5
+
+        Rectangle {
+            x: -content.x
+            width: root.width
+            height: parent.height
+            color: Theme.border
         }
     }
 
@@ -363,8 +423,8 @@ PopupWindow {
         property url icon
         signal clicked()
 
-        implicitWidth: root.cellSize
-        implicitHeight: root.cellSize
+        implicitWidth: root.navigationHeight
+        implicitHeight: root.navigationHeight
         color: mouse.containsMouse ? Theme.hoverBackground : "transparent"
 
         Image {

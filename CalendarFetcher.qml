@@ -44,6 +44,10 @@ Singleton {
         property var cache: []
     }
 
+    // The cache's entries; empty while the shell starts, before the persisted
+    // cache is a list.
+    readonly property var entries: Array.isArray(persistentState.cache) ? persistentState.cache : []
+
     // The range the running prefetch is fetching, as { startMonthYear,
     // endMonthYear }.
     property var prefetchRange: null
@@ -67,7 +71,7 @@ Singleton {
     // otherwise its single month fetch, otherwise null.
     function entryFor(month, year) {
         let found = null;
-        for (const entry of persistentState.cache) {
+        for (const entry of entries) {
             if (!entryCovers(entry, month, year)) {
                 continue;
             }
@@ -153,7 +157,7 @@ Singleton {
             startMonthYear: range.startMonthYear,
             endMonthYear: range.endMonthYear,
         };
-        const kept = persistentState.cache.filter(other => {
+        const kept = entries.filter(other => {
             if (isPrefetched) {
                 return !other.isPrefetched && !entryCovers(entry, other.startMonthYear[0], other.startMonthYear[1]);
             }
@@ -244,7 +248,7 @@ Singleton {
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            for (const entry of persistentState.cache) {
+            for (const entry of fetcher.entries) {
                 if (entry.isPrefetched && Date.now() / 1000 - entry.lastFetch < fetchTimer.interval / 1000) {
                     return;
                 }

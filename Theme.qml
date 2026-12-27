@@ -20,6 +20,13 @@ Singleton {
     readonly property color connecting: "#FFEE53"
     readonly property color notConnected: "#583C63"
 
+    readonly property color tzMapCountry: "#4A3453"
+    readonly property color tzMapHighlighted: "#D796F2"
+    readonly property color tzMapHovered: "#B478CC"
+    readonly property color tzMapShared: "#7F568F"
+    readonly property color tzMapBoldStroke: "#FFDDF3"
+    readonly property color tzMapHoverStroke: "#E2C5D8"
+
     readonly property color workspaceActiveBackground: "#322238"
 
     readonly property int workspaceExtraWidth: Client.workspaceExtraWidth
